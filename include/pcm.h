@@ -732,6 +732,10 @@ void snd_pcm_info_set_stream(snd_pcm_info_t *obj, snd_pcm_stream_t val);
  * \{
  */
 
+#define SND_PCM_LIMIT_RATE_MIN 4000		/**< minimal allowed rate */
+#define SND_PCM_LIMIT_RATE_MAX 768000		/**< maximal allowed rate */
+#define SND_PCM_LIMIT_CHANNELS_MAX 1024		/**< maximal number of channels */
+
 int snd_pcm_hw_params_any(snd_pcm_t *pcm, snd_pcm_hw_params_t *params);
 
 int snd_pcm_hw_params_can_mmap_sample_resolution(const snd_pcm_hw_params_t *params);
