@@ -1084,7 +1084,7 @@ int snd_pcm_multi_open(snd_pcm_t **pcmp, const char *name,
 	snd_pcm_multi_t *multi;
 	unsigned int i;
 	snd_pcm_stream_t stream;
-	int err;
+	int err = -EINVAL;
 
 	assert(pcmp);
 	assert(slaves_count > 0 && slaves_pcm && schannels_count);
@@ -1092,9 +1092,8 @@ int snd_pcm_multi_open(snd_pcm_t **pcmp, const char *name,
 	assert(master_slave < slaves_count);
 
 	multi = calloc(1, sizeof(snd_pcm_multi_t));
-	if (!multi) {
+	if (!multi)
 		return -ENOMEM;
-	}
 
 	stream = slaves_pcm[0]->stream;
 
@@ -1121,26 +1120,28 @@ int snd_pcm_multi_open(snd_pcm_t **pcmp, const char *name,
 	}
 	for (i = 0; i < channels_count; ++i) {
 		snd_pcm_multi_channel_t *bind = &multi->channels[i];
-		if (sidxs[i] < 0 || sidxs[i] >= (int)slaves_count) {
+		if (sidxs[i] < 0) {
+			bind->slave_idx = -1;
+			continue;
+		}
+		if (sidxs[i] >= (int)slaves_count) {
 			SNDERR("multi: ch %d invalid slave idx %d",
 			       i, sidxs[i]);
-			return -EINVAL;
+			goto out;
 		}
 		if (schannels[i] >= schannels_count[sidxs[i]]) {
 			SNDERR("multi: ch %d channel %d out of range",
 			       i, schannels[i]);
-			return -EINVAL;
+			goto out;
 		}
 		bind->slave_idx = sidxs[i];
 		bind->slave_channel = schannels[i];
-		if (sidxs[i] < 0)
-			continue;
 	}
-	multi->channels_count = channels_count;
 
 	err = snd_pcm_new(&pcm, SND_PCM_TYPE_MULTI, name, stream,
 			  multi->slaves[0].pcm->mode);
 	if (err < 0) {
+out:
 		free(multi->slaves);
 		free(multi->channels);
 		free(multi);
