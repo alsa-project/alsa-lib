@@ -262,6 +262,8 @@ int uc_mgr_exec(const char *prog)
 #else
 		{
 			long maxfd = sysconf(_SC_OPEN_MAX);
+			if (maxfd < 0)
+				maxfd = 1024;
 			for (f = 3; f < maxfd; f++)
 				close(f);
 		}
@@ -289,7 +291,7 @@ int uc_mgr_exec(const char *prog)
 	while (1) {
 		pid_t r = waitpid(p, &status, 0);
 		if (r == -1) {
-			if (errno == EAGAIN)
+			if (errno == EINTR || errno == EAGAIN)
 				continue;
 			err = -errno;
 			goto __error;
