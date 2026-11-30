@@ -122,7 +122,7 @@ static ssize_t safe_write(int fd, const void *buf, size_t len)
 			return -errno;
 		}
 		if (r == 0)
-			break;
+			return -EIO;
 		ptr += r;
 		left -= r;
 	}
