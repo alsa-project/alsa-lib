@@ -877,9 +877,15 @@ static snd_pcm_chmap_query_t **snd_pcm_multi_query_chmaps(snd_pcm_t *pcm)
 
 	for (i = 0; i < multi->channels_count; i++) {
 		snd_pcm_multi_channel_t *bind = &multi->channels[i];
-		unsigned int slave_channels =
-			multi->slaves[bind->slave_idx].channels_count;
+		unsigned int slave_channels;
 		snd_pcm_chmap_query_t **p;
+
+		if (bind->slave_idx < 0) {
+			maps[0]->map.pos[i] = SND_CHMAP_UNKNOWN;
+			continue;
+		}
+		slave_channels =
+			multi->slaves[bind->slave_idx].channels_count;
 
 		for (p = slave_maps[bind->slave_idx]; *p; p++) {
 			if ((*p)->map.channels == slave_channels) {
@@ -927,6 +933,10 @@ static snd_pcm_chmap_t *snd_pcm_multi_get_chmap(snd_pcm_t *pcm)
 	map->channels = multi->channels_count;
 	for (i = 0; i < multi->channels_count; i++) {
 		snd_pcm_multi_channel_t *bind = &multi->channels[i];
+		if (bind->slave_idx < 0) {
+			map->pos[i] = SND_CHMAP_UNKNOWN;
+			continue;
+		}
 		map->pos[i] = slave_maps[bind->slave_idx]->pos[bind->slave_channel];
 	}
 	err = 0;
@@ -966,6 +976,8 @@ static int snd_pcm_multi_set_chmap(snd_pcm_t *pcm, const snd_pcm_chmap_t *map)
 
 	for (i = 0; i < multi->channels_count; i++) {
 		snd_pcm_multi_channel_t *bind = &multi->channels[i];
+		if (bind->slave_idx < 0)
+			continue;
 		slave_maps[bind->slave_idx]->pos[bind->slave_channel] =
 			map->pos[i];
 	}
