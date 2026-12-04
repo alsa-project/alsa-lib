@@ -1069,12 +1069,14 @@ int tplg_decode_dapm_graph(snd_tplg_t *tplg,
 		return err;
 
 	asize = sizeof(*gt) + (size / sizeof(*g)) * sizeof(*ge);
-	gt = alloca(asize);
-	memset(gt, 0, asize);
+	gt = calloc(1, asize);
+	if (gt == NULL)
+		return -ENOMEM;
 	for (ge = gt->elem; size > 0; ge++) {
 		g = bin;
 		if (size < sizeof(*g)) {
 			snd_error(TOPOLOGY, "dapm graph: small size %d", size);
+			free(gt);
 			return -EINVAL;
 		}
 		ge->src = g->source;
@@ -1089,5 +1091,7 @@ int tplg_decode_dapm_graph(snd_tplg_t *tplg,
 	}
 
 	t.graph = gt;
-	return snd_tplg_add_object(tplg, &t);
+	err = snd_tplg_add_object(tplg, &t);
+	free(gt);
+	return err;
 }
