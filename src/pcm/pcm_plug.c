@@ -411,7 +411,9 @@ static int snd_pcm_plug_change_channels(snd_pcm_t *pcm, snd_pcm_t **new, snd_pcm
 	tt_ssize = slv->channels;
 	tt_cused = clt->channels;
 	tt_sused = slv->channels;
-	ttable = alloca(tt_cused * tt_sused * sizeof(*ttable));
+	ttable = calloc(tt_cused * tt_sused, sizeof(*ttable));
+	if (ttable == NULL)
+		return -ENOMEM;
 	if (plug->ttable) {	/* expand or shrink table */
 		unsigned int c = 0, s = 0;
 		for (c = 0; c < tt_cused; c++) {
@@ -428,12 +430,9 @@ static int snd_pcm_plug_change_channels(snd_pcm_t *pcm, snd_pcm_t **new, snd_pcm
 		}
 		plug->ttable_ok = 1;
 	} else {
-		unsigned int k;
 		unsigned int c = 0, s = 0;
 		enum snd_pcm_plug_route_policy rpolicy = plug->route_policy;
 		int n;
-		for (k = 0; k < tt_cused * tt_sused; ++k)
-			ttable[k] = 0;
 		if (rpolicy == PLUG_ROUTE_POLICY_DEFAULT) {
 			rpolicy = PLUG_ROUTE_POLICY_COPY;
 			/* it's hack for mono conversion */
@@ -489,6 +488,7 @@ static int snd_pcm_plug_change_channels(snd_pcm_t *pcm, snd_pcm_t **new, snd_pcm
 		}
 	}
 	err = snd_pcm_route_open(new, NULL, slv->format, (int) slv->channels, ttable, tt_ssize, tt_cused, tt_sused, plug->gen.slave, plug->gen.slave != plug->req_slave);
+	free(ttable);
 	if (err < 0)
 		return err;
 	slv->channels = clt->channels;
