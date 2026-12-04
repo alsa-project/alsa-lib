@@ -1169,8 +1169,9 @@ static int _snd_pcm_route_load_ttable(snd_config_t *tt, snd_pcm_route_ttable_ent
 	snd_config_iterator_t i, inext;
 	unsigned int k;
 	int err;
+	long *scha;
 
-	long *scha = alloca(tt_ssize * sizeof(long));
+	scha = malloc(tt_ssize * sizeof(long));
 	if (scha == NULL)
 		return -ENOMEM;
 
@@ -1187,10 +1188,13 @@ static int _snd_pcm_route_load_ttable(snd_config_t *tt, snd_pcm_route_ttable_ent
 		if (err < 0 ||
 		    cchannel < 0 || (unsigned int) cchannel > tt_csize) {
 			snd_error(PCM, "Invalid client channel: %s", id);
-			return -EINVAL;
+			err = -EINVAL;
+			goto _err;
 		}
-		if (snd_config_get_type(in) != SND_CONFIG_TYPE_COMPOUND)
-			return -EINVAL;
+		if (snd_config_get_type(in) != SND_CONFIG_TYPE_COMPOUND) {
+			err = -EINVAL;
+			goto _err;
+		}
 		snd_config_for_each(j, jnext, in) {
 			snd_config_t *jnode = snd_config_iterator_entry(j);
 			double value;
@@ -1202,13 +1206,15 @@ static int _snd_pcm_route_load_ttable(snd_config_t *tt, snd_pcm_route_ttable_ent
 			ss = strtochannel(id, chmap, scha, tt_ssize);
 			if (ss < 0) {
 				snd_error(PCM, "Invalid slave channel: %s", id);
-				return -EINVAL;
+				err = -EINVAL;
+				goto _err;
 			}
 
 			err = snd_config_get_ireal(jnode, &value);
 			if (err < 0) {
 				snd_error(PCM, "Invalid type for %s", id);
-				return -EINVAL;
+				err = -EINVAL;
+				goto _err;
 			}
 
 			for (k = 0; (int) k < ss; k++) {
@@ -1216,7 +1222,8 @@ static int _snd_pcm_route_load_ttable(snd_config_t *tt, snd_pcm_route_ttable_ent
 				if (schannel < 0 || (unsigned int) schannel > tt_ssize ||
 				    (schannels > 0 && schannel >= schannels)) {
 					snd_error(PCM, "Invalid slave channel: %s", id);
-					return -EINVAL;
+					err = -EINVAL;
+					goto _err;
 				}
 				ttable[cchannel * tt_ssize + schannel] = value;
 				if (schannel > sused)
@@ -1228,7 +1235,10 @@ static int _snd_pcm_route_load_ttable(snd_config_t *tt, snd_pcm_route_ttable_ent
 	}
 	*tt_sused = sused + 1;
 	*tt_cused = cused + 1;
-	return 0;
+	err = 0;
+ _err:
+	free(scha);
+	return err;
 }
 
 /**
