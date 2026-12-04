@@ -31,6 +31,39 @@
  */
 
 #include "ucm_local.h"
+#ifdef HAVE_DGETTEXT
+#include <libintl.h>
+#endif
+#include <locale.h>
+#include <string.h>
+
+#define UCM_TEXT_DOMAIN "alsa-ucm-conf"
+
+const char *uc_mgr_gettext(const char *msgid)
+{
+#ifdef HAVE_DGETTEXT
+	/* Some service processes keep the C locale even when LANG is set. Use
+	 * the environment locale for this lookup only, without changing the
+	 * process-wide locale seen by other library users. */
+#ifdef HAVE_USELOCALE
+	const char *current = setlocale(LC_MESSAGES, NULL);
+	if (current && (strcmp(current, "C") == 0 ||
+			strcmp(current, "POSIX") == 0)) {
+		locale_t locale = newlocale(LC_MESSAGES_MASK, "", (locale_t)0);
+		if (locale) {
+			locale_t previous = uselocale(locale);
+			const char *translated = dgettext(UCM_TEXT_DOMAIN, msgid);
+			uselocale(previous);
+			freelocale(locale);
+			return translated;
+		}
+	}
+#endif
+	return dgettext(UCM_TEXT_DOMAIN, msgid);
+#else
+	return msgid;
+#endif
+}
 
 void uc_mgr_error(const char *fmt,...)
 {

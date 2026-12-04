@@ -35,6 +35,9 @@
 #include <stdbool.h>
 #include "use-case.h"
 
+/* Translate presentation text from UCM configuration files. */
+const char *uc_mgr_gettext(const char *msgid);
+
 #define SYNTAX_VERSION_MAX	10
 
 #define MAX_CARD_SHORT_NAME	32

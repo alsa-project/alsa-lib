@@ -249,6 +249,14 @@ if test "$softfloat" != "yes"; then
   ALSA_DEPLIBS="-lm"
 fi
 
+dnl UCM comments are localized from the alsa-ucm-conf gettext domain.
+AC_SEARCH_LIBS([dgettext], [intl], [
+  if test "$ac_cv_search_dgettext" != "none required"; then
+    ALSA_DEPLIBS="$ALSA_DEPLIBS $ac_cv_search_dgettext"
+  fi
+  AC_DEFINE([HAVE_DGETTEXT], 1, [Define if dgettext is available])
+])
+
 dnl Check for scandir64
 AC_MSG_CHECKING(for LFS calls)
 AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <dirent.h>]], [[struct dirent64 a; ]])],[have_lfs=yes],[have_lfs=no])

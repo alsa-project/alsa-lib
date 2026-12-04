@@ -148,6 +148,57 @@ static int parse_string_substitute3(snd_use_case_mgr_t *uc_mgr,
 	return parse_string_substitute(uc_mgr, n, res);
 }
 
+/* Translate presentation text before expanding UCM variables, so translated
+ * comments can retain the original substitutions. */
+static int parse_comment_substitute3(snd_use_case_mgr_t *uc_mgr,
+			     snd_config_t *n, char **res)
+{
+	const char *str;
+	char *localized;
+	int needs_expanded_translation;
+	int err;
+
+	err = snd_config_get_string(n, &str);
+	if (err < 0)
+		return err;
+	localized = strdup(uc_mgr_gettext(str));
+	if (localized == NULL)
+		return -ENOMEM;
+	needs_expanded_translation = strcmp(localized, str) == 0;
+	if (uc_mgr->conf_format < 3) {
+		if (needs_expanded_translation) {
+			const char *translated = uc_mgr_gettext(localized);
+			if (strcmp(translated, localized) != 0) {
+				char *copy = strdup(translated);
+				if (copy == NULL) {
+					free(localized);
+					return -ENOMEM;
+				}
+				free(localized);
+				localized = copy;
+			}
+		}
+		*res = localized;
+		return 0;
+	}
+	err = uc_mgr_get_substituted_value(uc_mgr, res, localized);
+	free(localized);
+	if (err >= 0 && needs_expanded_translation) {
+		const char *translated = uc_mgr_gettext(*res);
+		if (strcmp(translated, *res) != 0) {
+			char *copy = strdup(translated);
+			if (copy == NULL) {
+				free(*res);
+				*res = NULL;
+				return -ENOMEM;
+			}
+			free(*res);
+			*res = copy;
+		}
+	}
+	return err;
+}
+
 /*
  * Parse integer with substitution
  */
@@ -1515,7 +1566,7 @@ static int parse_modifier(snd_use_case_mgr_t *uc_mgr,
 			continue;
 
 		if (strcmp(id, "Comment") == 0) {
-			err = parse_string_substitute3(uc_mgr, n, &modifier->comment);
+			err = parse_comment_substitute3(uc_mgr, n, &modifier->comment);
 			if (err < 0) {
 				snd_error(UCM, "failed to get modifier comment");
 				return err;
@@ -1599,7 +1650,7 @@ static int parse_device_fields(snd_use_case_mgr_t *uc_mgr,
 			continue;
 
 		if (strcmp(id, "Comment") == 0) {
-			err = parse_string_substitute3(uc_mgr, n, &device->comment);
+			err = parse_comment_substitute3(uc_mgr, n, &device->comment);
 			if (err < 0) {
 				snd_error(UCM, "failed to get device comment");
 				return err;
@@ -2902,7 +2953,7 @@ static int parse_variant(snd_use_case_mgr_t *uc_mgr, snd_config_t *cfg,
 		/* get optional use case comment */
 		if (strncmp(id, "Comment", 7) == 0) {
 			if (_vcomment) {
-				err = parse_string_substitute3(uc_mgr, n, &comment);
+				err = parse_comment_substitute3(uc_mgr, n, &comment);
 				if (err < 0) {
 					snd_error(UCM, "failed to get Comment");
 					goto __error;
@@ -2994,7 +3045,7 @@ static int parse_master_section(snd_use_case_mgr_t *uc_mgr, snd_config_t *cfg,
 
 		/* get optional use case comment */
 		if (strncmp(id, "Comment", 7) == 0) {
-			err = parse_string_substitute3(uc_mgr, n, &comment);
+			err = parse_comment_substitute3(uc_mgr, n, &comment);
 			if (err < 0) {
 				snd_error(UCM, "failed to get Comment");
 				goto __error;
@@ -3309,7 +3360,7 @@ static int parse_master_file(snd_use_case_mgr_t *uc_mgr, snd_config_t *cfg)
 			continue;
 
 		if (strcmp(id, "Comment") == 0) {
-			err = parse_string_substitute3(uc_mgr, n, &uc_mgr->comment);
+			err = parse_comment_substitute3(uc_mgr, n, &uc_mgr->comment);
 			if (err < 0) {
 				snd_error(UCM, "failed to get master comment");
 				return err;
@@ -3921,6 +3972,18 @@ int uc_mgr_scan_master_configs(const char **_list[])
 			if (err < 0) {
 				snd_config_delete(cfg);
 				goto __err;
+			}
+			{
+				char *localized = strdup(uc_mgr_gettext(list[j+1]));
+				if (localized == NULL) {
+					free((void *)list[j+1]);
+					list[j+1] = NULL;
+					snd_config_delete(cfg);
+					err = -ENOMEM;
+					goto __err;
+				}
+				free((void *)list[j+1]);
+				list[j+1] = localized;
 			}
 		}
 		snd_config_delete(cfg);

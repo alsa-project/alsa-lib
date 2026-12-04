@@ -2630,6 +2630,17 @@ int snd_use_case_get(snd_use_case_mgr_t *uc_mgr,
 			goto __end;
 		}
 		err = 0;
+	} else if (strcmp(identifier, "comment") == 0) {
+		if (uc_mgr->comment == NULL) {
+			err = -ENOENT;
+			goto __end;
+		}
+		*value = strdup(uc_mgr->comment);
+		if (*value == NULL) {
+			err = -ENOMEM;
+			goto __end;
+		}
+		err = 0;
 	} else if (strcmp(identifier, "_file") == 0) {
 		/* get the conf file name of the opened card */
 		if ((uc_mgr->card_name == NULL) ||
