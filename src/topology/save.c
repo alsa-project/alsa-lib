@@ -235,9 +235,11 @@ static unsigned char nibble(unsigned char b)
 static int tplg_save_quoted(struct tplg_buf *dst, const char *str)
 {
 	unsigned char *p, *d, *t;
-	int c;
+	int c, err;
 
-	d = t = alloca(strlen(str) * 5 + 1 + 1);
+	d = t = malloc(strlen(str) * 5 + 1 + 1);
+	if (d == NULL)
+		return -ENOMEM;
 	for (p = (unsigned char *)str; *p != '\0'; p++) {
 		c = *p;
 		switch (c) {
@@ -282,7 +284,9 @@ static int tplg_save_quoted(struct tplg_buf *dst, const char *str)
 		}
 	}
 	*t = '\0';
-	return tplg_save_printf(dst, NULL, "'%s'", d);
+	err = tplg_save_printf(dst, NULL, "'%s'", d);
+	free(d);
+	return err;
 }
 
 static int tplg_save_string(struct tplg_buf *dst, const char *str, int id)
