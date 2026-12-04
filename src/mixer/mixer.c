@@ -779,8 +779,6 @@ int snd_mixer_wait(snd_mixer_t *mixer, int timeout)
 		return count;
 	if ((unsigned int) count > sizeof(spfds) / sizeof(spfds[0])) {
 		pfds = alloca(count * sizeof(*pfds));
-		if (!pfds)
-			return -ENOMEM;
 		err = snd_mixer_poll_descriptors(mixer, pfds,
 						 (unsigned int) count);
 		assert(err == count);
