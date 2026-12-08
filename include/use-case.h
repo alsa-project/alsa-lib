@@ -376,6 +376,26 @@ int snd_use_case_get_list(snd_use_case_mgr_t *uc_mgr,
  *   - CaptureMicInfoFile
  *      - json file with the microphone array placement and type description
  *        (e.g. output from nhlt-dmic-info)
+ *   - CaptureSensitivity
+ *      - intrinsic sensitivity of the capture (microphone) device
+ *      - integer value in units of 0.01 dBFS/Pa, i.e. the digital output
+ *        level (in dBFS) produced for a 1 Pa / 94 dB SPL acoustic input
+ *        with no hardware or software gain applied
+ *      - e.g. "-2600" means -26 dBFS/Pa
+ *      - this is a calibration reference, not an applied gain; applications
+ *        may use it together with a target capture level to compute the
+ *        software gain needed to normalize different microphones to the
+ *        same loudness
+ *      - valid only for capture devices
+ *   - CaptureNoiseFloor
+ *      - self-noise floor of the capture (microphone) device
+ *      - integer value in units of 0.01 dBFS, measured in silence with no
+ *        hardware or software gain applied
+ *      - e.g. "-9000" means -90 dBFS
+ *      - together with CaptureSensitivity it allows applications to estimate
+ *        the usable dynamic range and to cap the applied software gain so
+ *        that the noise floor is not amplified beyond a threshold
+ *      - valid only for capture devices
  *   - EDIDFile
  *      - Path to EDID file for HDMI devices
  *   - JackCTL
