@@ -238,8 +238,8 @@ static inline short MULTI_DIV_short(short a, unsigned int b, int swap)
 				dst[0] = src[0];			\
 				dst[1] = src[1];			\
 				dst[2] = src[2];			\
-				src += dst_step;			\
-				dst += src_step;			\
+				src += src_step;			\
+				dst += dst_step;			\
 			}						\
 		} else {						\
 			while (fr--) {					\
@@ -250,8 +250,8 @@ static inline short MULTI_DIV_short(short a, unsigned int b, int swap)
 				dst[0] = tmp;				\
 				dst[1] = tmp >> 8;			\
 				dst[2] = tmp >> 16;			\
-				src += dst_step;			\
-				dst += src_step;			\
+				src += src_step;			\
+				dst += dst_step;			\
 			}						\
 		}							\
 	}								\
@@ -280,16 +280,16 @@ static inline short MULTI_DIV_short(short a, unsigned int b, int swap)
 		} else if (vol_scale == 0xffff) {			\
 			while (fr--) {					\
 				*dst = *src;				\
-				src += dst_step;			\
-				dst += src_step;			\
+				src += src_step;			\
+				dst += dst_step;			\
 			}						\
 		} else {						\
 			while (fr--) {					\
 				tmp = *src << 8;			\
 				tmp = (signed int) tmp >> 8;		\
 				*dst = MULTI_DIV_24(tmp, vol_scale);	\
-				src += dst_step;			\
-				dst += src_step;			\
+				src += src_step;			\
+				dst += dst_step;			\
 			}						\
 		}							\
 	}								\
