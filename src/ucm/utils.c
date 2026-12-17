@@ -117,13 +117,13 @@ struct ctl_list *uc_mgr_get_ctl_by_name(snd_use_case_mgr_t *uc_mgr, const char *
 
 	while (card >= 0) {
 		ctl_list = uc_mgr_get_ctl_by_card(uc_mgr, card);
-		if (ctl_list == NULL)
-			continue;	/* really? */
-		s = snd_ctl_card_info_get_name(ctl_list->ctl_info);
-		if (s && strcmp(s, name) == 0) {
-			if (idx2 == 0)
-				return ctl_list;
-			idx2--;
+		if (ctl_list) {
+			s = snd_ctl_card_info_get_name(ctl_list->ctl_info);
+			if (s && strcmp(s, name) == 0) {
+				if (idx2 == 0)
+					return ctl_list;
+				idx2--;
+			}
 		}
 		if (snd_card_next(&card) < 0)
 			break;
