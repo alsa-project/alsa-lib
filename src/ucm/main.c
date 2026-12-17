@@ -1115,7 +1115,7 @@ static int boot_info(snd_use_case_mgr_t *uc_mgr, long long *boot_time, long long
 	if (boot_time)
 		*boot_time = snd_ctl_elem_value_get_integer64(value, 0);
 	if (sync_time)
-		*restore_time = snd_ctl_elem_value_get_integer64(value, 1);
+		*sync_time = snd_ctl_elem_value_get_integer64(value, 1);
 	if (restore_time)
 		*restore_time = snd_ctl_elem_value_get_integer64(value, 2);
 	if (primary)
