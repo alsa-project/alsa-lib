@@ -344,8 +344,8 @@ static const char *parse_labels(const char *p, const char *prefix, size_t len,
 		if (*s == c)
 			s++;
 	} else {
-		while (*s && *s != ',')
-			l++;
+		while (*s && *s != ',' && !isspace(*s))
+			s++, l++;
 	}
 	if (l == 0)
 		return NULL;
