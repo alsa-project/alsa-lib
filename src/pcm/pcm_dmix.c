@@ -320,7 +320,7 @@ static void snd_pcm_dmix_sync_area(snd_pcm_t *pcm)
 	/* check the available size in the local buffer
 	 * last_appl_ptr keeps the last updated position
 	 */
-	size = pcm_frame_diff2(dmix->appl_ptr, dmix->last_appl_ptr, pcm->boundary);
+	size = pcm_frame_diff(dmix->appl_ptr, dmix->last_appl_ptr, pcm->boundary);
 	if (! size)
 		return;
 
@@ -335,7 +335,7 @@ static void snd_pcm_dmix_sync_area(snd_pcm_t *pcm)
 		dmix->last_appl_ptr %= pcm->boundary;
 		dmix->slave_appl_ptr += transfer;
 		dmix->slave_appl_ptr %= dmix->slave_boundary;
-		size = pcm_frame_diff2(dmix->appl_ptr, dmix->last_appl_ptr, pcm->boundary);
+		size = pcm_frame_diff(dmix->appl_ptr, dmix->last_appl_ptr, pcm->boundary);
 		if (! size)
 			return;
 	}

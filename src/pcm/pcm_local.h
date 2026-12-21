@@ -1177,16 +1177,6 @@ static inline snd_pcm_sframes_t pcm_frame_diff(snd_pcm_uframes_t ptr1,
 		return ptr1 - ptr2;
 }
 
-static inline snd_pcm_sframes_t pcm_frame_diff2(snd_pcm_uframes_t ptr1,
-						snd_pcm_uframes_t ptr2,
-						snd_pcm_uframes_t boundary)
-{
-	snd_pcm_sframes_t r = ptr1 - ptr2;
-	if (r >= (snd_pcm_sframes_t)boundary / 2)
-		return boundary - r;
-	return r;
-}
-
 #ifdef THREAD_SAFE_API
 /*
  * __snd_pcm_lock() and __snd_pcm_unlock() are used to lock/unlock the plugin
