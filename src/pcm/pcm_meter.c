@@ -1162,6 +1162,44 @@ static void s16_float_decode(const snd_pcm_channel_area_t *dst_areas,
 	}
 }
 
+/* An IEC958 subframe holds the sample in bits 4-27, as pcm_iec958.c reads it. */
+static void s16_iec958_decode(const snd_pcm_channel_area_t *dst_areas,
+			      snd_pcm_uframes_t dst_offset,
+			      const snd_pcm_channel_area_t *src_areas,
+			      snd_pcm_uframes_t src_offset,
+			      unsigned int channels, snd_pcm_uframes_t frames,
+			      snd_pcm_format_t format)
+{
+	int swap = !snd_pcm_format_cpu_endian(format);
+	unsigned int channel;
+
+	for (channel = 0; channel < channels; ++channel) {
+		const snd_pcm_channel_area_t *src_area = &src_areas[channel];
+		const snd_pcm_channel_area_t *dst_area = &dst_areas[channel];
+		const char *src;
+		char *dst;
+		int src_step, dst_step;
+		snd_pcm_uframes_t frames1 = frames;
+
+		src = snd_pcm_channel_area_addr(src_area, src_offset);
+		src_step = snd_pcm_channel_area_step(src_area);
+		dst = snd_pcm_channel_area_addr(dst_area, dst_offset);
+		dst_step = snd_pcm_channel_area_step(dst_area);
+
+		while (frames1-- > 0) {
+			uint32_t u;
+
+			memcpy(&u, src, sizeof(u));
+			if (swap)
+				u = bswap_32(u);
+			u = (u & ~0xfU) << 4;
+			*(int16_t *)dst = (int16_t)((int32_t)u >> 16);
+			dst += dst_step;
+			src += src_step;
+		}
+	}
+}
+
 static int s16_enable(snd_pcm_scope_t *scope)
 {
 	snd_pcm_scope_s16_t *s16 = scope->private_data;
@@ -1218,6 +1256,8 @@ static int s16_enable(snd_pcm_scope_t *scope)
 	case SND_PCM_FORMAT_FLOAT_BE:
 	case SND_PCM_FORMAT_FLOAT64_LE:
 	case SND_PCM_FORMAT_FLOAT64_BE:
+	case SND_PCM_FORMAT_IEC958_SUBFRAME_LE:
+	case SND_PCM_FORMAT_IEC958_SUBFRAME_BE:
 		idx = 0;
 		break;
 	default:
@@ -1229,8 +1269,8 @@ static int s16_enable(snd_pcm_scope_t *scope)
 			s16->getput = 1;
 			break;
 		}
-		/* No S16 conversion exists for this format - IEC958, the
-		 * compressed formats. Leaving the scope disabled is worse
+		/* No S16 conversion exists for this format - the compressed
+		 * ones (MPEG, GSM, G.723). Leaving the scope disabled is worse
 		 * than useless: scopes that depend on it, including our own
 		 * level scope, call snd_pcm_scope_s16_get_channel_buffer()
 		 * from their update callback and that assert()s on the buffer
@@ -1375,6 +1415,13 @@ static void s16_update(snd_pcm_scope_t *scope)
 					 meter->buf_areas, offset,
 					 spcm->channels, frames,
 					 spcm->format);
+			break;
+		case SND_PCM_FORMAT_IEC958_SUBFRAME_LE:
+		case SND_PCM_FORMAT_IEC958_SUBFRAME_BE:
+			s16_iec958_decode(s16->buf_areas, offset,
+					  meter->buf_areas, offset,
+					  spcm->channels, frames,
+					  spcm->format);
 			break;
 		default:
 			if (s16->getput) {
