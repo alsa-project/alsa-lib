@@ -1002,6 +1002,8 @@ typedef struct _snd_pcm_scope_s16 {
 	snd_pcm_t *pcm;
 	snd_pcm_adpcm_state_t *adpcm_states;
 	unsigned int index;
+	unsigned int put_index;		/* S32 to S16, when getput is set */
+	int getput;			/* through S32: 3-byte packed, 20 bit */
 	snd_pcm_uframes_t old;
 	int16_t *buf;
 	snd_pcm_channel_area_t *buf_areas;
@@ -1100,6 +1102,104 @@ static void s16_dsd_decode(const snd_pcm_channel_area_t *dst_areas,
 	}
 }
 
+/* Float carries the level directly, +-1.0 being full scale; out of range
+ * samples are clipped, NaN reads as silence.
+ */
+static void s16_float_decode(const snd_pcm_channel_area_t *dst_areas,
+			     snd_pcm_uframes_t dst_offset,
+			     const snd_pcm_channel_area_t *src_areas,
+			     snd_pcm_uframes_t src_offset,
+			     unsigned int channels, snd_pcm_uframes_t frames,
+			     snd_pcm_format_t format)
+{
+	int wide = snd_pcm_format_width(format) == 64;
+	int swap = !snd_pcm_format_cpu_endian(format);
+	unsigned int channel;
+
+	for (channel = 0; channel < channels; ++channel) {
+		const snd_pcm_channel_area_t *src_area = &src_areas[channel];
+		const snd_pcm_channel_area_t *dst_area = &dst_areas[channel];
+		const char *src;
+		char *dst;
+		int src_step, dst_step;
+		snd_pcm_uframes_t frames1 = frames;
+
+		src = snd_pcm_channel_area_addr(src_area, src_offset);
+		src_step = snd_pcm_channel_area_step(src_area);
+		dst = snd_pcm_channel_area_addr(dst_area, dst_offset);
+		dst_step = snd_pcm_channel_area_step(dst_area);
+
+		while (frames1-- > 0) {
+			double v;
+
+			if (wide) {
+				uint64_t u;
+				double d;
+				memcpy(&u, src, sizeof(u));
+				if (swap)
+					u = bswap_64(u);
+				memcpy(&d, &u, sizeof(d));
+				v = d;
+			} else {
+				uint32_t u;
+				float f;
+				memcpy(&u, src, sizeof(u));
+				if (swap)
+					u = bswap_32(u);
+				memcpy(&f, &u, sizeof(f));
+				v = f;
+			}
+			if (v != v)
+				v = 0.0;
+			else if (v > 1.0)
+				v = 1.0;
+			else if (v < -1.0)
+				v = -1.0;
+			*(int16_t *)dst = (int16_t)(v * 32767.0 + (v < 0 ? -0.5 : 0.5));
+			dst += dst_step;
+			src += src_step;
+		}
+	}
+}
+
+/* An IEC958 subframe holds the sample in bits 4-27, as pcm_iec958.c reads it. */
+static void s16_iec958_decode(const snd_pcm_channel_area_t *dst_areas,
+			      snd_pcm_uframes_t dst_offset,
+			      const snd_pcm_channel_area_t *src_areas,
+			      snd_pcm_uframes_t src_offset,
+			      unsigned int channels, snd_pcm_uframes_t frames,
+			      snd_pcm_format_t format)
+{
+	int swap = !snd_pcm_format_cpu_endian(format);
+	unsigned int channel;
+
+	for (channel = 0; channel < channels; ++channel) {
+		const snd_pcm_channel_area_t *src_area = &src_areas[channel];
+		const snd_pcm_channel_area_t *dst_area = &dst_areas[channel];
+		const char *src;
+		char *dst;
+		int src_step, dst_step;
+		snd_pcm_uframes_t frames1 = frames;
+
+		src = snd_pcm_channel_area_addr(src_area, src_offset);
+		src_step = snd_pcm_channel_area_step(src_area);
+		dst = snd_pcm_channel_area_addr(dst_area, dst_offset);
+		dst_step = snd_pcm_channel_area_step(dst_area);
+
+		while (frames1-- > 0) {
+			uint32_t u;
+
+			memcpy(&u, src, sizeof(u));
+			if (swap)
+				u = bswap_32(u);
+			u = (u & ~0xfU) << 4;
+			*(int16_t *)dst = (int16_t)((int32_t)u >> 16);
+			dst += dst_step;
+			src += src_step;
+		}
+	}
+}
+
 static int s16_enable(snd_pcm_scope_t *scope)
 {
 	snd_pcm_scope_s16_t *s16 = scope->private_data;
@@ -1152,9 +1252,25 @@ static int s16_enable(snd_pcm_scope_t *scope)
 			s16->dsd_shift++;
 		idx = 0;
 		break;
+	case SND_PCM_FORMAT_FLOAT_LE:
+	case SND_PCM_FORMAT_FLOAT_BE:
+	case SND_PCM_FORMAT_FLOAT64_LE:
+	case SND_PCM_FORMAT_FLOAT64_BE:
+	case SND_PCM_FORMAT_IEC958_SUBFRAME_LE:
+	case SND_PCM_FORMAT_IEC958_SUBFRAME_BE:
+		idx = 0;
+		break;
 	default:
-		/* No S16 conversion exists for this format - DSD, the 3-byte
-		 * packed formats, float. Leaving the scope disabled is worse
+		/* The 3-byte packed and 20 bit formats have no direct S16
+		 * conversion; go through S32, as the linear plugin does. */
+		if (snd_pcm_format_linear(spcm->format) == 1) {
+			idx = snd_pcm_linear_get_index(spcm->format, SND_PCM_FORMAT_S32);
+			s16->put_index = snd_pcm_linear_put_index(SND_PCM_FORMAT_S32, SND_PCM_FORMAT_S16);
+			s16->getput = 1;
+			break;
+		}
+		/* No S16 conversion exists for this format - the compressed
+		 * ones (MPEG, GSM, G.723). Leaving the scope disabled is worse
 		 * than useless: scopes that depend on it, including our own
 		 * level scope, call snd_pcm_scope_s16_get_channel_buffer()
 		 * from their update callback and that assert()s on the buffer
@@ -1218,6 +1334,7 @@ static void s16_disable(snd_pcm_scope_t *scope)
 	/* Clear the format-derived state too, so a re-enable with a different
 	 * format starts clean instead of inheriting a stale decode path. */
 	s16->silent = 0;
+	s16->getput = 0;
 	s16->dsd_bits = 0;
 	s16->dsd_shift = 0;
 }
@@ -1290,7 +1407,30 @@ static void s16_update(snd_pcm_scope_t *scope)
 				       s16->dsd_bits, s16->dsd_shift,
 				       s16->dsd_states);
 			break;
+		case SND_PCM_FORMAT_FLOAT_LE:
+		case SND_PCM_FORMAT_FLOAT_BE:
+		case SND_PCM_FORMAT_FLOAT64_LE:
+		case SND_PCM_FORMAT_FLOAT64_BE:
+			s16_float_decode(s16->buf_areas, offset,
+					 meter->buf_areas, offset,
+					 spcm->channels, frames,
+					 spcm->format);
+			break;
+		case SND_PCM_FORMAT_IEC958_SUBFRAME_LE:
+		case SND_PCM_FORMAT_IEC958_SUBFRAME_BE:
+			s16_iec958_decode(s16->buf_areas, offset,
+					  meter->buf_areas, offset,
+					  spcm->channels, frames,
+					  spcm->format);
+			break;
 		default:
+			if (s16->getput) {
+				snd_pcm_linear_getput(s16->buf_areas, offset,
+						      meter->buf_areas, offset,
+						      spcm->channels, frames,
+						      s16->index, s16->put_index);
+				break;
+			}
 			snd_pcm_linear_convert(s16->buf_areas, offset,
 					       meter->buf_areas, offset,
 					       spcm->channels, frames,
