@@ -1002,6 +1002,8 @@ typedef struct _snd_pcm_scope_s16 {
 	snd_pcm_t *pcm;
 	snd_pcm_adpcm_state_t *adpcm_states;
 	unsigned int index;
+	unsigned int put_index;		/* S32 to S16, when getput is set */
+	int getput;			/* through S32: 3-byte packed, 20 bit */
 	snd_pcm_uframes_t old;
 	int16_t *buf;
 	snd_pcm_channel_area_t *buf_areas;
@@ -1219,8 +1221,16 @@ static int s16_enable(snd_pcm_scope_t *scope)
 		idx = 0;
 		break;
 	default:
-		/* No S16 conversion exists for this format - the 3-byte
-		 * packed formats, for one. Leaving the scope disabled is worse
+		/* The 3-byte packed and 20 bit formats have no direct S16
+		 * conversion; go through S32, as the linear plugin does. */
+		if (snd_pcm_format_linear(spcm->format) == 1) {
+			idx = snd_pcm_linear_get_index(spcm->format, SND_PCM_FORMAT_S32);
+			s16->put_index = snd_pcm_linear_put_index(SND_PCM_FORMAT_S32, SND_PCM_FORMAT_S16);
+			s16->getput = 1;
+			break;
+		}
+		/* No S16 conversion exists for this format - IEC958, the
+		 * compressed formats. Leaving the scope disabled is worse
 		 * than useless: scopes that depend on it, including our own
 		 * level scope, call snd_pcm_scope_s16_get_channel_buffer()
 		 * from their update callback and that assert()s on the buffer
@@ -1284,6 +1294,7 @@ static void s16_disable(snd_pcm_scope_t *scope)
 	/* Clear the format-derived state too, so a re-enable with a different
 	 * format starts clean instead of inheriting a stale decode path. */
 	s16->silent = 0;
+	s16->getput = 0;
 	s16->dsd_bits = 0;
 	s16->dsd_shift = 0;
 }
@@ -1366,6 +1377,13 @@ static void s16_update(snd_pcm_scope_t *scope)
 					 spcm->format);
 			break;
 		default:
+			if (s16->getput) {
+				snd_pcm_linear_getput(s16->buf_areas, offset,
+						      meter->buf_areas, offset,
+						      spcm->channels, frames,
+						      s16->index, s16->put_index);
+				break;
+			}
 			snd_pcm_linear_convert(s16->buf_areas, offset,
 					       meter->buf_areas, offset,
 					       spcm->channels, frames,
