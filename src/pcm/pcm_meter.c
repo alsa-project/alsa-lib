@@ -328,6 +328,19 @@ static int snd_pcm_meter_start(snd_pcm_t *pcm)
 	return err;
 }
 
+static int snd_pcm_meter_pause(snd_pcm_t *pcm, int enable)
+{
+	snd_pcm_meter_t *meter = pcm->private_data;
+	int err;
+	pthread_mutex_lock(&meter->running_mutex);
+	err = snd_pcm_pause(meter->gen.slave, enable);
+	/* the scope thread sleeps while the slave is not running */
+	if (err >= 0 && !enable)
+		pthread_cond_signal(&meter->running_cond);
+	pthread_mutex_unlock(&meter->running_mutex);
+	return err;
+}
+
 static snd_pcm_sframes_t snd_pcm_meter_rewind(snd_pcm_t *pcm, snd_pcm_uframes_t frames)
 {
 	snd_pcm_meter_t *meter = pcm->private_data;
@@ -537,7 +550,7 @@ static const snd_pcm_fast_ops_t snd_pcm_meter_fast_ops = {
 	.start = snd_pcm_meter_start,
 	.drop = snd_pcm_generic_drop,
 	.drain = snd_pcm_generic_drain,
-	.pause = snd_pcm_generic_pause,
+	.pause = snd_pcm_meter_pause,
 	.rewindable = snd_pcm_generic_rewindable,
 	.rewind = snd_pcm_meter_rewind,
 	.forwardable = snd_pcm_generic_forwardable,
